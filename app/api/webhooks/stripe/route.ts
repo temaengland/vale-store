@@ -10,6 +10,7 @@ import {
   needsManualDelivery,
 } from "@/lib/royalMail";
 import { productsChanged } from "@/lib/productsCache";
+import { sendOrderEmail } from "@/lib/orderEmail";
 
 export const runtime = "nodejs";
 
@@ -189,6 +190,67 @@ export async function POST(req: NextRequest) {
           // Log the error but don't fail the webhook — the order is already
           // saved, so the label can be generated manually from Click & Drop.
           console.error("Royal Mail label generation failed:", labelError);
+        }
+      }
+
+      // Update 181: "Thank you for your purchase" email to the buyer —
+      // best-effort, never blocks the order if it fails.
+      const buyerEmail = fullSession.customer_details?.email;
+      if (buyerEmail) {
+        try {
+          let shippingName = "";
+          if (fullSession.shipping_cost?.shipping_rate) {
+            shippingName =
+              (
+                await stripe().shippingRates.retrieve(
+                  fullSession.shipping_cost.shipping_rate as string
+                )
+              ).display_name ?? "";
+          }
+          const { data: saved } = await admin
+            .from("orders")
+            .select("tracking_number")
+            .eq("stripe_session_id", session.id)
+            .maybeSingle();
+          const ship = fullSession.collected_information?.shipping_details;
+          const pi =
+            typeof fullSession.payment_intent === "string"
+              ? fullSession.payment_intent
+              : fullSession.payment_intent?.id ?? session.id;
+          await sendOrderEmail({
+            to: buyerEmail,
+            customerName: fullSession.customer_details?.name ?? ship?.name ?? null,
+            orderRef: "CC-" + pi.replace(/^pi_/, "").slice(0, 6).toUpperCase(),
+            paidAt: new Date((fullSession.created ?? Math.floor(Date.now() / 1000)) * 1000),
+            items: lineItems.map((li) => {
+              const prod = li.price?.product;
+              const image =
+                typeof prod === "object" && prod && "images" in prod
+                  ? (prod as Stripe.Product).images?.[0] ?? null
+                  : null;
+              return { name: li.description ?? "Item", price: li.amount_total ?? 0, image };
+            }),
+            shippingAmount,
+            shippingName: shippingName.replace(/\s*\(.*\)\s*$/, "").replace(/^delivery\s+/i, ""),
+            total: fullSession.amount_total ?? subtotal + shippingAmount,
+            address: ship?.address
+              ? {
+                  name: ship.name,
+                  line1: ship.address.line1,
+                  line2: ship.address.line2,
+                  city: ship.address.city,
+                  postcode: ship.address.postal_code,
+                  country: ship.address.country,
+                }
+              : null,
+            deliveryNotes:
+              fullSession.custom_fields?.find((f) => f.key === "delivery_notes")?.text?.value ?? null,
+            manualDelivery: needsManualDelivery(shippingName),
+            trackingNumber: saved?.tracking_number ?? null,
+            paymentRef: pi.length > 16 ? pi.slice(0, 9) + "…" + pi.slice(-4) : pi,
+          });
+        } catch (mailError) {
+          console.error("Order confirmation email failed:", mailError);
         }
       }
     }

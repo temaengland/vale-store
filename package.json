@@ -10,11 +10,13 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.7",
+    "@types/nodemailer": "^6.4.17",
     "@vercel/analytics": "^2.0.1",
     "fast-xml-parser": "^4.5.0",
     "fflate": "^0.8.2",
     "ffmpeg-static": "^5.3.0",
     "next": "14.2.35",
+    "nodemailer": "^6.9.16",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-image-crop": "^11.1.2",
