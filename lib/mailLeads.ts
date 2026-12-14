@@ -20,12 +20,16 @@ async function claude(prompt: string) {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: 600, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model, max_tokens: 1500, messages: [{ role: "user", content: prompt }] }),
     cache: "no-store",
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Claude ${res.status}`);
-  const t = String(data?.content?.[0]?.text || "");
+  const t = (Array.isArray(data?.content) ? data.content : [])
+    .filter((b: { type?: string }) => b?.type === "text")
+    .map((b: { text?: string }) => b.text || "")
+    .join("");
+  if (!t.includes("{")) throw new Error(`Claude returned no JSON (stop: ${data?.stop_reason || "?"})`);
   return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
 }
 

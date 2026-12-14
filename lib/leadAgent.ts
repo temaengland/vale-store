@@ -129,7 +129,7 @@ function availabilityText() {
 
 // ---------- AI ----------
 
-async function claude(prompt: string, maxTokens = 900) {
+async function claude(prompt: string, maxTokens = 2500) {
   const key = (process.env.ANTHROPIC_API_KEY || "").trim();
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set in Vercel.");
   const model = (process.env.LEADS_AI_MODEL || "claude-sonnet-5-5").trim();
@@ -141,7 +141,12 @@ async function claude(prompt: string, maxTokens = 900) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Claude ${res.status}: ${data?.error?.message || ""}`);
-  return String(data?.content?.[0]?.text || "");
+  const text = (Array.isArray(data?.content) ? data.content : [])
+    .filter((b: { type?: string }) => b?.type === "text")
+    .map((b: { text?: string }) => b.text || "")
+    .join("");
+  if (!text.includes("{")) throw new Error(`Claude returned no JSON (stop: ${data?.stop_reason || "?"}) ${text.slice(0, 120)}`);
+  return text;
 }
 
 function parseJson<T>(text: string): T {
@@ -209,7 +214,7 @@ export async function parseVisit(text: string) {
 Tim wrote when he will visit a customer: "${text}" (may be Russian or English).
 Return JSON only: {"start": "YYYY-MM-DDTHH:MM", "minutes": <visit length, default 60>} using UK local time, the nearest future date that matches.
 If you cannot tell the date and time, return {"error": "<short Russian explanation>"}`;
-  return parseJson<{ start?: string; minutes?: number; error?: string }>(await claude(prompt, 200));
+  return parseJson<{ start?: string; minutes?: number; error?: string }>(await claude(prompt, 800));
 }
 
 /** Customer message forwarded/pasted into the bot → structured lead. */
@@ -220,7 +225,7 @@ Message:
 ${text}
 """
 Return JSON only: {"name": "", "phone": "", "email": "", "location": "", "situation": "", "when": "", "items": "<what they want to sell, in their words>"}. Use "" when unknown.`;
-  return parseJson<Record<string, string>>(await claude(prompt, 500));
+  return parseJson<Record<string, string>>(await claude(prompt, 1200));
 }
 
 // ---------- the card ----------
