@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { processNewLead } from "@/lib/leadAgent";
 
 // Update 171: "We buy before your house clearance" lead form (/before-clearance).
 // Saves the lead in Admin → Enquiries (product_slug "before-clearance") and stores
 // up to 6 photos in Supabase storage. The browser then emails it to the shop.
+// Update 182: also drafts a reply with Claude and sends Artem a Telegram card.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const MAX_PHOTOS = 6;
 const MAX_BYTES = 3 * 1024 * 1024; // per photo, after the browser has shrunk it
@@ -62,17 +64,45 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join("\n\n");
 
-    const { error } = await db.from("inquiries").insert([
-      {
-        name,
-        email: email || "(no email given)",
-        phone,
-        message,
-        product_slug: "before-clearance",
-        product_name: "House clearance lead",
-      },
-    ]);
+    const { data: row, error } = await db
+      .from("inquiries")
+      .insert([
+        {
+          name,
+          email: email || "(no email given)",
+          phone,
+          message,
+          product_slug: "before-clearance",
+          product_name: "House clearance lead",
+        },
+      ])
+      .select("id")
+      .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    // Update 182: lead assistant (never blocks or fails the form).
+    try {
+      await processNewLead({
+        id: String(row.id),
+        source: "form",
+        name,
+        phone,
+        email,
+        location,
+        situation,
+        when,
+        contact,
+        items,
+        photos,
+        draft: "",
+        summaryRu: "",
+        flagsRu: "",
+        status: "pending",
+        createdAt: new Date().toISOString(),
+      });
+    } catch {
+      /* Telegram/AI not set up yet — the lead is still saved and emailed */
+    }
 
     return NextResponse.json({ ok: true, photos });
   } catch (e) {
