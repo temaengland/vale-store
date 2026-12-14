@@ -16,7 +16,7 @@ const CHAT_KEY = "tg_chat_id";
 
 export type Lead = {
   id: string;
-  source: "form" | "forwarded";
+  source: "form" | "forwarded" | "email";
   name: string;
   phone: string;
   email: string;
@@ -33,6 +33,7 @@ export type Lead = {
   tgMessageId?: number;
   visit?: { start: string; link: string };
   createdAt: string;
+  replyTo?: { messageId: string; subject: string };
 };
 
 const db = () => supabaseAdmin();
@@ -243,7 +244,7 @@ const STATUS_RU: Record<Lead["status"], string> = {
 
 export function card(l: Lead): { html: string; buttons: InlineButton[][] } {
   const rows: (string | null)[] = [
-    `<b>🏠 Новая заявка${l.source === "forwarded" ? " (переслано)" : " с сайта"}</b>`,
+    `<b>🏠 Новая заявка${l.source === "forwarded" ? " (переслано)" : l.source === "email" ? " с почты" : " с сайта"}</b>`,
     `<b>${esc(l.name || "Без имени")}</b>${l.location ? " · " + esc(l.location) : ""}`,
     l.phone ? `📞 ${esc(l.phone)}` : null,
     l.email && l.email.includes("@") ? `✉️ ${esc(l.email)}` : null,
@@ -264,16 +265,23 @@ export function card(l: Lead): { html: string; buttons: InlineButton[][] } {
   const html = rows.filter((x): x is string => x !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
   const buttons: InlineButton[][] = [];
-  const first: InlineButton[] = [];
   const wa = l.phone ? waLink(l.phone, l.draft) : null;
-  if (wa) first.push({ text: "📱 WhatsApp", url: wa });
-  if (l.email && l.email.includes("@")) first.push({ text: "✉️ Отправить email", callback_data: `em:${l.id}` });
-  if (first.length) buttons.push(first);
-  const second: InlineButton[] = [{ text: "✏️ Изменить", callback_data: `ed:${l.id}` }];
-  if (wa) second.push({ text: "✔️ Отправил в WA", callback_data: `ws:${l.id}` });
-  buttons.push(second);
+  const hasEmail = Boolean(l.email && l.email.includes("@"));
+  const pref = (l.contact || "").toLowerCase();
+  const wantsWa = Boolean(wa) && (pref.includes("whatsapp") || pref.includes("phone") || !hasEmail);
+  const sent = l.status !== "pending";
+  if (wantsWa && wa) {
+    buttons.push([{ text: sent ? "📱 WhatsApp" : "✅ Отправить в WhatsApp", url: wa }]);
+    const alt: InlineButton[] = [{ text: "✔️ Отправил в WA", callback_data: `ws:${l.id}` }];
+    if (hasEmail) alt.push({ text: "✉️ Лучше email", callback_data: `em:${l.id}` });
+    buttons.push(alt);
+  } else if (hasEmail) {
+    buttons.push([{ text: sent ? "✉️ Email" : "✅ Отправить на email", callback_data: `em:${l.id}` }]);
+    if (wa) buttons.push([{ text: "📱 Лучше WhatsApp", url: wa }, { text: "✔️ Отправил в WA", callback_data: `ws:${l.id}` }]);
+  }
   buttons.push([
-    { text: "📅 Записать визит", callback_data: `vi:${l.id}` },
+    { text: "✏️ Изменить", callback_data: `ed:${l.id}` },
+    { text: "📅 Визит", callback_data: `vi:${l.id}` },
     { text: "❌ Пропустить", callback_data: `sk:${l.id}` },
   ]);
   return { html, buttons };
@@ -328,7 +336,8 @@ export async function sendLeadEmail(l: Lead) {
     to: l.email,
     bcc: user,
     replyTo: user,
-    subject: "Your enquiry — CharmChase",
+    subject: l.replyTo?.subject ? (/^re:/i.test(l.replyTo.subject) ? l.replyTo.subject : `Re: ${l.replyTo.subject}`) : "Your enquiry — CharmChase",
+    ...(l.replyTo?.messageId ? { inReplyTo: l.replyTo.messageId, references: [l.replyTo.messageId] } : {}),
     text: `${l.draft}\n\nCharmChase · charmchase.co.uk · 07918 527790`,
     html,
   });
