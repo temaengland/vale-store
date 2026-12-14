@@ -16,7 +16,7 @@ const SKIP_FROM =
 async function claude(prompt: string) {
   const key = (process.env.ANTHROPIC_API_KEY || "").trim();
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set.");
-  const model = (process.env.LEADS_AI_MODEL || "claude-sonnet-4-5").trim();
+  const model = (process.env.LEADS_AI_MODEL || "claude-sonnet-5-5").trim();
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
