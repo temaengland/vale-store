@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { answerCallback, askReply, esc, sendText } from "@/lib/telegram";
-import { createVisitEvent } from "@/lib/gcal";
+import { createVisitEvent, gcalConnected, googleTemplateLink } from "@/lib/gcal";
 import {
   chatId,
   delSetting,
@@ -92,26 +92,35 @@ async function onMessage(m: TgMessage) {
           await sendText(from, `Не понял дату: ${esc(v.error || "")}. Нажми «Записать визит» ещё раз.`);
           return;
         }
-        const ev = await createVisitEvent({
+        const ev = {
           start: v.start,
           minutes: v.minutes || 60,
           title: `Визит: ${lead.name || "клиент"} — ${lead.location}`,
           location: lead.location,
           description: [
             `Phone: ${lead.phone}`,
-            lead.email ? `Email: ${lead.email}` : "",
+            lead.email && lead.email.includes("@") ? `Email: ${lead.email}` : "",
             lead.situation ? `Situation: ${lead.situation}` : "",
             `Items: ${lead.items}`,
             lead.photos.length ? `Photos:\n${lead.photos.join("\n")}` : "",
           ]
             .filter(Boolean)
             .join("\n"),
-        });
-        lead.visit = { start: v.start, link: ev.link };
+        };
+        // Calendar connected → add automatically; otherwise a one-tap "add to Google Calendar" button.
+        const auto = await gcalConnected().catch(() => false);
+        const created = auto ? await createVisitEvent(ev) : null;
+        lead.visit = { start: v.start, link: created?.link || "" };
         lead.status = "booked";
         await saveLead(lead);
         await postCard(lead);
-        await sendText(from, `📅 Записал в календарь: ${esc(v.start.replace("T", " "))}`);
+        if (created) {
+          await sendText(from, `📅 Записал в календарь: ${esc(v.start.replace("T", " "))}`);
+        } else {
+          await sendText(from, `📅 Визит: <b>${esc(v.start.replace("T", " "))}</b>\nНажми кнопку — событие откроется в Google Календаре, останется нажать «Сохранить».`, [
+            [{ text: "➕ В Google Календарь", url: googleTemplateLink(ev) }],
+          ]);
+        }
       }
       await delSetting(key);
       return;

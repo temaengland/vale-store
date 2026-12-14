@@ -100,3 +100,22 @@ export async function createVisitEvent(opts: {
   if (!res.ok) throw new Error(`Calendar ${res.status}: ${data?.error?.message || ""}`);
   return { id: String(data.id), link: String(data.htmlLink || "") };
 }
+
+/** No-OAuth fallback: a Google Calendar "new event" link with everything filled in. */
+export function googleTemplateLink(opts: { start: string; minutes: number; title: string; location: string; description: string }) {
+  const [d, t] = opts.start.split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  const [hh, mm] = t.split(":").map(Number);
+  const e = new Date(Date.UTC(y, m - 1, day, hh, mm + opts.minutes));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const fmt = (Y: number, M: number, D: number, H: number, Mi: number) => `${Y}${pad(M)}${pad(D)}T${pad(H)}${pad(Mi)}00`;
+  const q = new URLSearchParams({
+    action: "TEMPLATE",
+    text: opts.title,
+    dates: `${fmt(y, m, day, hh, mm)}/${fmt(e.getUTCFullYear(), e.getUTCMonth() + 1, e.getUTCDate(), e.getUTCHours(), e.getUTCMinutes())}`,
+    ctz: TZ,
+    location: opts.location,
+    details: opts.description.slice(0, 1200),
+  });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
