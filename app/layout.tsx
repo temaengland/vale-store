@@ -38,11 +38,11 @@ const sans = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.charmchase.co.uk"),
   title: {
-    default: "CharmChase — Curated Antiques & Vintage",
+    default: "CharmChase — Antiques & Vintage, Evesham",
     template: "%s — CharmChase",
   },
   description:
-    "Curated antique and vintage furniture, jewellery, decor and art, sourced from estate sales across Worcestershire, Oxfordshire and Warwickshire.",
+    "Antique and vintage furniture, jewellery, silver, clocks, ceramics and art from CharmChase, 51 High Street, Evesham, Worcestershire. UK delivery.",
   keywords: [
     "antiques",
     "vintage furniture",

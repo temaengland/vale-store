@@ -17,6 +17,42 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
+// Update 187: search-friendly titles/descriptions per category — what people
+// actually type into Google ("antique furniture for sale", "antique jewellery uk"),
+// plus Evesham / Worcestershire for local searches.
+const CATEGORY_SEO: Record<string, { title: string; description: string }> = {
+  furniture: {
+    title: "Antique Furniture for Sale — Georgian, Victorian & Vintage | CharmChase, Evesham",
+    description:
+      "Antique and vintage furniture for sale: Georgian, Victorian and Edwardian chests of drawers, tables, chairs and cabinets. Measurements and honest condition notes, UK delivery. CharmChase, Evesham, Worcestershire.",
+  },
+  jewelry: {
+    title: "Antique & Vintage Jewellery for Sale — Rings, Brooches, Necklaces | CharmChase",
+    description:
+      "Antique and vintage jewellery: gold and diamond rings, Georgian and Victorian brooches, necklaces and earrings, with hallmarks, weights and stones described. Every piece checked and guaranteed. UK delivery from Evesham.",
+  },
+  watches: {
+    title: "Vintage Watches & Antique Clocks for Sale | CharmChase, Evesham",
+    description:
+      "Vintage wristwatches, pocket watches and antique clocks for sale, including carriage and mantel clocks. Movement and condition described honestly. UK delivery from CharmChase, Evesham, Worcestershire.",
+  },
+  silver: {
+    title: "Antique Silver for Sale — Hallmarked Sterling Silver | CharmChase",
+    description:
+      "Hallmarked antique and vintage sterling silver for sale: salvers, cutlery, boxes, christening pieces and table silver, with maker and date marks described. UK delivery from Evesham, Worcestershire.",
+  },
+  ceramics: {
+    title: "Antique Porcelain, Pottery & Glass for Sale | CharmChase, Evesham",
+    description:
+      "Antique and vintage porcelain, pottery and art glass for sale: Royal Worcester, Royal Doulton, Meissen, Moorcroft, Murano and more, with marks and condition shown in close-up. UK delivery.",
+  },
+  art: {
+    title: "Original Paintings, Prints & Decorative Antiques for Sale | CharmChase",
+    description:
+      "Original oil paintings, watercolours, prints and decorative antiques for sale, from signed Victorian landscapes to curiosities with character. UK delivery from CharmChase, Evesham, Worcestershire.",
+  },
+};
+
 export async function generateMetadata({
   params,
 }: {
@@ -24,9 +60,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const category = getCategory(params.slug);
   if (!category) return {};
+  const seo = CATEGORY_SEO[category.slug];
   return {
-    title: category.name,
-    description: `Curated antique and vintage ${category.name.toLowerCase()}, sourced from estate sales across Worcestershire, Oxfordshire and Warwickshire.`,
+    title: seo ? { absolute: seo.title } : category.name,
+    description:
+      seo?.description ||
+      `Curated antique and vintage ${category.name.toLowerCase()}, sourced from estate sales across Worcestershire, Oxfordshire and Warwickshire.`,
     alternates: { canonical: `/category/${category.slug}` },
     // Photos here are previews; Google Lens/Images should send people to the
     // item's own page, so images are not indexed from category pages (114).

@@ -19,7 +19,12 @@ import type { Metadata } from "next";
 // Google Lens / Images: photos shown here are small previews — the real home
 // of each photo is its product page, so Google must not index them from here
 // (otherwise a picture search leads to this page instead of the item). Update 114.
+// Update 187: search-friendly title for the home page ("antique shop Evesham").
 export const metadata: Metadata = {
+  title: { absolute: "Antique Shop in Evesham, Worcestershire — Antiques & Vintage | CharmChase" },
+  description:
+    "CharmChase, the antique & vintage shop at 51 High Street, Evesham. Antique furniture, jewellery, silver, clocks, ceramics and art, with UK delivery. We also buy antiques across Worcestershire, Gloucestershire, Warwickshire and Oxfordshire.",
+  alternates: { canonical: "/" },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, noimageindex: true } },
 };
 
@@ -46,22 +51,54 @@ export default async function HomePage({
   // antiques business, matching the Google Business Profile (same name,
   // address, phone). Helps with local search ("antiques Evesham" etc.)
   // separately from the per-product schema on product pages.
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "AntiqueStore",
-    name: "CharmChase",
-    image: "https://www.charmchase.co.uk/images/hero.jpg",
-    url: "https://www.charmchase.co.uk",
-    telephone: "+447918527790",
-    email: "CharmChaseuk@gmail.com",
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: "51 High Street",
-      addressLocality: "Evesham",
-      addressRegion: "Worcestershire",
-      addressCountry: "GB",
+  // Update 187: fuller local-business data (postcode, map, profiles, area
+  // served) + WebSite search box, so Google matches us to "antiques Evesham".
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "AntiqueStore",
+      "@id": "https://www.charmchase.co.uk/#store",
+      name: "CharmChase",
+      alternateName: "Charm Chase Antiques & Vintage Shop",
+      description:
+        "Antique and vintage shop in Evesham, Worcestershire: antique furniture, jewellery, silver, clocks, ceramics and art, sold online with UK delivery.",
+      image: "https://www.charmchase.co.uk/images/hero.jpg",
+      logo: "https://www.charmchase.co.uk/apple-touch-icon.png",
+      url: "https://www.charmchase.co.uk",
+      telephone: "+447918527790",
+      email: "charmchaseuk@gmail.com",
+      priceRange: "££",
+      currenciesAccepted: "GBP",
+      paymentAccepted: "Credit Card, Debit Card, Apple Pay, Google Pay, Klarna",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: "51 High Street",
+        addressLocality: "Evesham",
+        addressRegion: "Worcestershire",
+        postalCode: "WR11 4DA",
+        addressCountry: "GB",
+      },
+      hasMap: "https://www.google.com/maps/search/?api=1&query=Charm%20Chase%20Antiques%20%26%20Vintage%20Shop%2C%2051%20High%20St%2C%20Evesham",
+      areaServed: ["Worcestershire", "Gloucestershire", "Warwickshire", "Oxfordshire", "United Kingdom"],
+      sameAs: [
+        "https://www.instagram.com/charmchaseuk/",
+        "https://www.facebook.com/365178370020419",
+        "https://www.ebay.co.uk/usr/pl.ten_60",
+        "https://www.etsy.com/shop/CharmChaseAntiques",
+      ],
     },
-  };
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "CharmChase",
+      url: "https://www.charmchase.co.uk",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: "https://www.charmchase.co.uk/search?q={search_term_string}",
+        "query-input": "required name=search_term_string",
+      },
+    },
+  ];
 
   return (
     <div>

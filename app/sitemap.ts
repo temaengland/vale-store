@@ -22,9 +22,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily" as const,
       priority: 0.8,
     })),
-    ...products.map((p) => ({
+    // Update 187: only pieces that are for sale, with their real date, so
+    // Google spends its time on what people can actually buy.
+    ...products.filter((p) => p.status !== "sold").map((p) => ({
       url: `${baseUrl}/product/${p.slug}`,
-      lastModified: new Date(),
+      lastModified: p.created_at ? new Date(p.created_at) : new Date(),
       changeFrequency: "weekly" as const,
       priority: 0.9,
     })),
