@@ -100,8 +100,9 @@ export async function POST(req: NextRequest) {
         status: "pending",
         createdAt: new Date().toISOString(),
       });
-    } catch {
-      /* Telegram/AI not set up yet — the lead is still saved and emailed */
+    } catch (e) {
+      // The lead is still saved and emailed; log so it shows in Vercel → Logs.
+      console.error("lead assistant failed for", row.id, e);
     }
 
     return NextResponse.json({ ok: true, photos });

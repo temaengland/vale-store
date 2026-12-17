@@ -1,7 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { esc, sendText, editText, type InlineButton } from "@/lib/telegram";
+import { esc, sendText, editText, tg, type InlineButton } from "@/lib/telegram";
 
 // Update 182: lead assistant.
 // New lead (site form, or a customer message forwarded to the Telegram bot)
@@ -298,11 +298,30 @@ export async function postCard(l: Lead) {
   const { html, buttons } = card(l);
   if (l.tgMessageId) {
     await editText(chat, l.tgMessageId, html, buttons);
-  } else {
-    const m = await sendText(chat, html, buttons);
-    l.tgMessageId = m.message_id;
-    await saveLead(l);
+    return;
   }
+  // Update 188: if Telegram refuses the card (formatting, a too-long WhatsApp
+  // link…), fall back step by step so a lead is never silently lost.
+  let m: { message_id: number } | null = null;
+  try {
+    m = await sendText(chat, html, buttons);
+  } catch (e1) {
+    console.error("lead card (html) failed", l.id, e1);
+    const safeButtons = buttons.map((row) => row.filter((b) => !b.url || b.url.length < 1500)).filter((r) => r.length);
+    try {
+      m = await sendText(chat, html, safeButtons);
+    } catch (e2) {
+      console.error("lead card (no long links) failed", l.id, e2);
+      const plain = html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+      m = await tg<{ message_id: number }>("sendMessage", {
+        chat_id: chat,
+        text: plain.slice(0, 4000),
+        reply_markup: { inline_keyboard: safeButtons },
+      });
+    }
+  }
+  l.tgMessageId = m.message_id;
+  await saveLead(l);
 }
 
 // ---------- entry points ----------
@@ -318,7 +337,39 @@ export async function processNewLead(l: Lead) {
     l.flagsRu = `Ошибка ИИ: ${e instanceof Error ? e.message : e}`;
   }
   await saveLead(l);
-  await postCard(l);
+  try {
+    await postCard(l);
+  } catch (e) {
+    console.error("lead card failed completely", l.id, e);
+    throw e;
+  }
+}
+
+/** Update 188: rebuild a lead from its Enquiries row (for re-sending a card). */
+export function leadFromInquiry(row: { id: string; name: string; email: string; phone: string | null; message: string; created_at: string }): Lead {
+  const msg = row.message || "";
+  const line = (label: string) => (msg.match(new RegExp(`^${label}:\\s*(.*)$`, "m"))?.[1] || "").trim();
+  const photos = (msg.split(/\n\s*Photos:\s*\n/)[1] || "").split("\n").map((x) => x.trim()).filter((x) => x.startsWith("http"));
+  const blocks = msg.split(/\n\n/);
+  const items = (blocks[1] && !blocks[1].startsWith("Photos:") ? blocks[1] : msg).trim();
+  return {
+    id: String(row.id),
+    source: "form",
+    name: row.name || "",
+    phone: row.phone || "",
+    email: row.email && row.email.includes("@") ? row.email : "",
+    location: line("Location"),
+    situation: line("Situation"),
+    when: line("Needs clearing"),
+    contact: line("Best way to contact"),
+    items,
+    photos,
+    draft: "",
+    summaryRu: "",
+    flagsRu: "",
+    status: "pending",
+    createdAt: row.created_at,
+  };
 }
 
 export function emailConfigured() {
