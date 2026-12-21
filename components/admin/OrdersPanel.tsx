@@ -199,27 +199,31 @@ export default function OrdersPanel() {
                 Note: {o.delivery_notes}
               </p>
             )}
-            {o.tracking_number && (
+            {(o.tracking_number || o.label_url) && (
               <p className="mt-1 text-xs text-ink">
-                📦 Tracked:{" "}
-                <a
-                  href={`https://www.royalmail.com/track-your-item#trackNumber=${o.tracking_number}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  {o.tracking_number}
-                </a>
+                {o.tracking_number && (
+                  <>
+                    📦 Tracked:{" "}
+                    <a
+                      href={`https://www.royalmail.com/track-your-item#trackNumber=${o.tracking_number}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      {o.tracking_number}
+                    </a>
+                  </>
+                )}
                 {o.label_url && (
                   <>
-                    {" · "}
+                    {o.tracking_number ? " · " : "📦 "}
                     <a
                       href={o.label_url}
                       target="_blank"
                       rel="noreferrer"
                       className="underline"
                     >
-                      Print label
+                      {o.label_url.includes("parcel.royalmail.com") ? "In Click & Drop — pay & get QR" : "Print label"}
                     </a>
                   </>
                 )}
