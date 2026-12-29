@@ -8,6 +8,7 @@ import {
 } from "@/lib/products";
 import { cleanTitle } from "@/lib/shop";
 import { cdnUrl } from "@/lib/cdn";
+import snapshot from "@/lib/productsSnapshot.json";
 
 // Every function here checks Supabase first and falls back to the seed
 // data in lib/products.ts if Supabase isn't set up yet. This means the
@@ -28,7 +29,20 @@ const PUBLIC_PRODUCT_COLUMNS =
 // edited, sold or deleted (revalidateTag("products") — see lib/productsCache.ts).
 // Checkout still reads fresh data so a sold item can never be bought twice.
 export async function getAllProductsFresh(): Promise<Product[]> {
-  if (isSupabaseConfigured && supabase) {
+  const live = await getAllProductsLive();
+  if (live) return live;
+  // Update 190: Supabase unreachable (e.g. free-plan quota used up) — show the
+  // last saved copy of the catalogue (lib/productsSnapshot.json) instead of the
+  // demo items. If no copy exists, show an empty shop rather than fake items.
+  if (!isSupabaseConfigured) return seedProducts;
+  const snap = snapshot as unknown as Product[];
+  return snap.map((p) => ({ ...p, name: cleanTitle(p.name) }));
+}
+
+/** Update 190: products straight from Supabase, or null when Supabase is down. */
+export async function getAllProductsLive(): Promise<Product[] | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  try {
     const { data, error } = await supabase
       .from("products")
       .select(PUBLIC_PRODUCT_COLUMNS)
@@ -36,9 +50,26 @@ export async function getAllProductsFresh(): Promise<Product[]> {
       .order("created_at", { ascending: false });
     // ALL-CAPS eBay titles are shown in normal case (update 116).
     if (!error && data) return (data as unknown as Product[]).map((p) => ({ ...p, name: cleanTitle(p.name) }));
+  } catch {
+    // network error — treated as down
   }
-  return seedProducts;
+  return null;
 }
+
+/** Update 190: is the database answering? Checked at most every 2 minutes. */
+export const isShopOnline: () => Promise<boolean> = unstable_cache(
+  async () => {
+    if (!isSupabaseConfigured || !supabase) return true;
+    try {
+      const { error } = await supabase.from("products").select("id").limit(1);
+      return !error;
+    } catch {
+      return false;
+    }
+  },
+  ["shop-online-v1"],
+  { revalidate: 120 }
+);
 
 // Photos point at our own /img/... copies (update 180, lib/cdn.ts). Checkout keeps
 // the original Supabase links (Stripe needs a full address).

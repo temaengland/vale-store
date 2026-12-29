@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
-import { getAllProductsFresh } from "@/lib/data";
+import { getAllProductsLive } from "@/lib/data";
 import { ukDelivery } from "@/lib/shipping";
 
 // Handles both "Buy now" (a single slug) and cart checkout (multiple
@@ -19,7 +19,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No items given." }, { status: 400 });
     }
 
-    const all = await getAllProductsFresh();
+    // Update 190: never take payment when the database is down — we could not
+    // check the item is still available or record the order.
+    const all = await getAllProductsLive();
+    if (!all) {
+      return NextResponse.json(
+        {
+          error:
+            "Online checkout is temporarily unavailable. To buy this item please message us on WhatsApp 07918 527790 or email charmchaseuk@gmail.com.",
+        },
+        { status: 503 }
+      );
+    }
     const products = slugs
       .map((slug) => all.find((p) => p.slug === slug))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));

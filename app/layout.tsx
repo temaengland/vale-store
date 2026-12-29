@@ -11,6 +11,7 @@ import { LanguageProvider } from "@/lib/language-context";
 import { Analytics } from "@vercel/analytics/next";
 import MetaPixel from "@/components/MetaPixel";
 import GoogleAds from "@/components/GoogleAds";
+import OfflineBanner from "@/components/OfflineBanner";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -81,6 +82,7 @@ export default function RootLayout({
             <Suspense>
               <NavTracker />
             </Suspense>
+            <OfflineBanner />
             <Header />
             <main className="mx-auto max-w-6xl px-6 py-10">
               <AutoBack />
