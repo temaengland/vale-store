@@ -38,6 +38,8 @@ const nextConfig = {
     outputFileTracingIncludes: {
       "/api/instagram/reels/tick": ["./node_modules/ffmpeg-static/ffmpeg", "./assets/reel/**"],
       "/api/admin/reels": ["./node_modules/ffmpeg-static/ffmpeg", "./assets/reel/**"],
+      // Update 191: Voice Reels (own video + ElevenLabs voice + subtitles).
+      "/api/admin/voice-reels": ["./node_modules/ffmpeg-static/ffmpeg", "./assets/reel/**"],
     },
   },
 };

@@ -5,7 +5,7 @@ import ImageCropUpload from "@/components/admin/ImageCropUpload";
 import { categories } from "@/lib/products";
 import { ukDelivery, parcelSize } from "@/lib/shipping";
 import InstagramPublishModal, { PostedInfo } from "@/components/admin/InstagramPublishModal";
-import ReelsPanel from "@/components/admin/ReelsPanel";
+import VoiceReelModal, { VoiceReelPosted } from "@/components/admin/VoiceReelModal";
 import ClipModal, { ClipInfo, TrackInfo } from "@/components/admin/ClipModal";
 import EtsyModal from "@/components/admin/EtsyModal";
 
@@ -107,6 +107,9 @@ export default function ProductsPanel({
   const [clips, setClips] = useState<Record<string, ClipInfo>>({});
   const [clipItem, setClipItem] = useState<AdminProduct | null>(null);
   const [reeled, setReeled] = useState<string[]>([]);
+  // Update 191: Voice Reels (own video + ElevenLabs voice) replace the old Reel button.
+  const [voiceReelItem, setVoiceReelItem] = useState<AdminProduct | null>(null);
+  const [voiceReelPosted, setVoiceReelPosted] = useState<Record<string, VoiceReelPosted>>({});
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
   async function loadClips() {
     try {
@@ -123,6 +126,10 @@ export default function ProductsPanel({
   }
   useEffect(() => {
     loadClips();
+    fetch("/api/admin/voice-reels")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setVoiceReelPosted(d.posted ?? {}))
+      .catch(() => {});
   }, []);
 
   // Etsy (update 142).
@@ -395,6 +402,15 @@ export default function ProductsPanel({
           }
         />
       )}
+      {voiceReelItem && (
+        <VoiceReelModal
+          item={{ id: voiceReelItem.id, name: voiceReelItem.name }}
+          username={igStatus.username}
+          posted={voiceReelPosted[voiceReelItem.id]}
+          onClose={() => setVoiceReelItem(null)}
+          onPosted={(info) => setVoiceReelPosted((s) => ({ ...s, [voiceReelItem.id]: info }))}
+        />
+      )}
       {clipItem && (
         <ClipModal
           item={{ id: clipItem.id, name: clipItem.name }}
@@ -446,7 +462,6 @@ export default function ProductsPanel({
           {etsyMsg && <span className="w-full text-xs text-muted">{etsyMsg}</span>}
         </div>
       )}
-      {igStatus.configured && <ReelsPanel />}
       {igStatus.configured && igStatus.error && (
         <div className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Instagram: {igStatus.error}
@@ -1043,21 +1058,13 @@ export default function ProductsPanel({
               )}
             {igStatus.configured && p.status !== "sold" && !p.is_draft && (
               <button
-                onClick={() => setClipItem(p)}
-                title="Make an Instagram Reel for this item — from your video or its photos"
+                onClick={() => setVoiceReelItem(p)}
+                title="Make a Reel from your video with your own voice (ElevenLabs) and subtitles"
                 className={`shrink-0 whitespace-nowrap rounded-md px-2 py-2 text-[13px] ${
-                  clips[p.id]?.status === "posted" || reeled.includes(p.id)
-                    ? "text-green-700"
-                    : clips[p.id]
-                    ? "text-[#AD8A4E]"
-                    : "text-muted hover:text-ink"
+                  voiceReelPosted[p.id] ? "text-green-700" : "text-[#AD8A4E] hover:text-ink"
                 }`}
               >
-                {clips[p.id] && clips[p.id].status !== "posted"
-                  ? "Reel ▶"
-                  : clips[p.id]?.status === "posted" || reeled.includes(p.id)
-                  ? "Reel ✓"
-                  : "Reel"}
+                {voiceReelPosted[p.id] ? "Voice Reel ✓" : "Voice Reel"}
               </button>
             )}
             {etsy.connected && ((p.images && p.images.length > 0) || p.image) && p.status !== "sold" && !p.is_draft && (

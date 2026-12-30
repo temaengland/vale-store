@@ -16,5 +16,11 @@
       "path": "/api/leads/mail-check",
       "schedule": "0 8,13,18 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "app/api/admin/voice-reels/route.ts": {
+      "memory": 3009,
+      "maxDuration": 300
+    }
+  }
 }
