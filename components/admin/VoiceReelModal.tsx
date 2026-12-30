@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 
 export type VoiceReelPosted = { mediaId: string; permalink?: string; at: string };
 
-const MAX_MB = 50;
+const MAX_MB = 300; // update 192: big phone videos are trimmed to 30 s and compressed on the server
 
 async function act(action: string, extra: Record<string, unknown>) {
   const r = await fetch("/api/admin/voice-reels", {
@@ -35,7 +35,18 @@ function putWithProgress(url: string, file: File, onProgress: (p: number) => voi
     x.open("PUT", url);
     x.setRequestHeader("Content-Type", file.type || "video/mp4");
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(`Upload failed (${x.status}).`)));
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) return resolve();
+      // Update 192: say what went wrong instead of only the code.
+      const tooBig = x.status === 413 || /too large|maximum allowed size|EntityTooLarge/i.test(x.responseText || "");
+      reject(
+        new Error(
+          tooBig
+            ? `This video (${(file.size / 1048576).toFixed(0)} MB) is bigger than the storage allows. Film in 1080p (not 4K) or a shorter clip.`
+            : `Upload failed (${x.status}). Try again.`
+        )
+      );
+    };
     x.onerror = () => reject(new Error("Upload failed — check your connection."));
     x.send(file);
   });
@@ -79,7 +90,7 @@ export default function VoiceReelModal({
   async function choose(file: File) {
     setError("");
     if (file.size > MAX_MB * 1024 * 1024) {
-      setError(`This video is ${(file.size / 1048576).toFixed(0)} MB — the limit is ${MAX_MB} MB. Film in 1080p (not 4K) or trim it.`);
+      setError(`This video is ${(file.size / 1048576).toFixed(0)} MB — the limit is ${MAX_MB} MB. Film in 1080p (not 4K) or a shorter clip.`);
       return;
     }
     try {
@@ -219,7 +230,7 @@ export default function VoiceReelModal({
         {step === "choose" && (
           <div className="mt-4 text-sm">
             <p className="text-muted">
-              Choose the video of this piece (vertical, 15–60 seconds, up to {MAX_MB} MB). Claude writes the voice-over to fit
+              Choose the video of this piece (vertical, up to {MAX_MB} MB). Longer than 30 seconds? It is trimmed to 30 s automatically. Claude writes the voice-over to fit
               it, then it&apos;s read in your voice.
             </p>
             <input

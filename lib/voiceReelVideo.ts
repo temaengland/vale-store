@@ -121,6 +121,21 @@ async function textPng(text: string, font: string, fontfile: string, width: numb
     .toBuffer();
 }
 
+/**
+ * Update 192 (CharmChase): makes any phone video fit our Reels — keeps at most
+ * the first `maxSeconds` seconds, scales 4K down to 1080 wide, H.264, no sound
+ * (the voice replaces it). Big iPhone files become small and fast to work with.
+ */
+export async function normalizeSource(input: string, output: string, maxSeconds: number) {
+  await run(
+    ["-y", "-hide_banner", "-loglevel", "error", "-i", input, "-t", String(maxSeconds),
+      "-vf", "scale=w='min(1080,iw)':h=-2:flags=bicubic,fps=30,format=yuv420p",
+      "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-threads", "2",
+      "-movflags", "+faststart", output],
+    200_000
+  );
+}
+
 /** Update 26: re-saves a finished video as Instagram-friendly H.264/AAC mp4 (no other changes). */
 export async function reencode(input: string, output: string) {
   await run(

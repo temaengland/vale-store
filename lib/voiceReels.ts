@@ -12,6 +12,9 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 //   voice_reel_posted:<productId> — posted Reel (media id, link, date)
 
 export const BUCKET = "media";
+// Update 192: largest video accepted from the phone (it is trimmed and compressed on the server).
+export const MAX_UPLOAD = "300MB";
+export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
 const DRAFT = "voice_reel_draft:";
 const POSTED = "voice_reel_posted:";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -39,8 +42,12 @@ async function ensureBucket() {
   if (bucketReady) return;
   const { data } = await db().storage.getBucket(BUCKET);
   if (!data) {
-    const { error } = await db().storage.createBucket(BUCKET, { public: true, fileSizeLimit: "50MB" });
+    const { error } = await db().storage.createBucket(BUCKET, { public: true, fileSizeLimit: MAX_UPLOAD });
     if (error && !/exist/i.test(error.message)) throw new Error(`storage: ${error.message}`);
+  } else if (!data.file_size_limit || data.file_size_limit < MAX_UPLOAD_BYTES) {
+    // Update 192: phone videos are often over 50 MB — raise the folder limit (needs the
+    // project's Storage "Upload file size limit" to be at least this in Supabase).
+    await db().storage.updateBucket(BUCKET, { public: true, fileSizeLimit: MAX_UPLOAD }).catch(() => {});
   }
   bucketReady = true;
 }

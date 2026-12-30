@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { containerStatus, createReelContainer, getToken, isConfigured as igConfigured, publishContainer } from "@/lib/instagram";
 import { ai, writeReelText } from "@/lib/voiceReelAi";
 import { speak, voiceConfigured } from "@/lib/voiceReelVoice";
-import { cleanup, frames, probe, reencode, render, workDir } from "@/lib/voiceReelVideo";
+import { cleanup, frames, normalizeSource, probe, reencode, render, workDir } from "@/lib/voiceReelVideo";
 import {
   cleanupOldDrafts,
   discardDraft,
@@ -32,6 +32,8 @@ import path from "path";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+// Update 192: Reels made from your own video are at most 30 seconds (longer videos are trimmed).
+const MAX_REEL_SECONDS = 30;
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -106,14 +108,28 @@ export async function POST(req: NextRequest) {
         const d = await getDraft(productId);
         if (!d) throw new Error("Upload the video first.");
         dir = await workDir();
-        const file = await download(d.src, dir, path.basename(d.src));
-        const info = await probe(file);
+        let file = await download(d.src, dir, path.basename(d.src));
+        let info = await probe(file);
         if (!info.hasVideo || !info.duration) throw new Error("Couldn't read this video — try an .mp4 or .mov from your phone.");
         if (info.duration < 5) throw new Error("The video is shorter than 5 seconds.");
-        if (info.duration > 90) throw new Error("The video is longer than 90 seconds — Reels made here can be up to 90 s.");
+        // Update 192: longer than 30 s, bigger than 1080p or not .mp4 → trim to 30 s and compress,
+        // then work only with the small copy (the original is deleted from Storage at once).
+        let draft = d;
+        if (info.duration > MAX_REEL_SECONDS + 0.5 || info.width > 1080 || !/\.mp4$/i.test(d.src)) {
+          const small = path.join(dir, "source-30.mp4");
+          await normalizeSource(file, small, MAX_REEL_SECONDS);
+          const newSrc = `${d.folder}/source-30.mp4`;
+          await upload(newSrc, small, "video/mp4");
+          await supabaseAdmin().storage.from("media").remove([d.src]).catch(() => {});
+          draft = { ...d, src: newSrc, files: [...d.files.filter((f) => f !== d.src), newSrc] };
+          await fs.unlink(file).catch(() => {});
+          file = small;
+          info = await probe(file);
+          if (!info.hasVideo || !info.duration) throw new Error("Couldn't read this video after trimming — try another file.");
+        }
         const shots = await frames(file, info.duration, dir, 6);
         const text = await writeReelText(await piece(productId), shots, info.duration);
-        await saveDraft(productId, { ...d, duration: info.duration, script: text.script, caption: text.caption });
+        await saveDraft(productId, { ...draft, duration: info.duration, script: text.script, caption: text.caption });
         return NextResponse.json({ ok: true, duration: info.duration, words: text.words, script: text.script, caption: text.caption });
       }
 
