@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { containerStatus, createReelContainer, getToken, isConfigured as igConfigured, publishContainer } from "@/lib/instagram";
 import { ai, writeReelText } from "@/lib/voiceReelAi";
 import { pickTrack } from "@/lib/reels";
+import { tagProduct } from "@/lib/igShopping";
 import { speak, voiceConfigured } from "@/lib/voiceReelVoice";
 import { cleanup, frames, normalizeSource, probe, reencode, render, workDir } from "@/lib/voiceReelVideo";
 import {
@@ -212,7 +213,9 @@ export async function POST(req: NextRequest) {
           const pub = await publishContainer(d.containerId, t.token);
           const info = { mediaId: pub.mediaId, permalink: pub.permalink, at: new Date().toISOString() };
           await markPosted(productId, info); // also deletes the video files
-          return NextResponse.json({ ok: true, status: "posted", ...info });
+          // Update 194: tag the item on the Reel (never blocks the post).
+          const tag = await tagProduct(pub.mediaId, productId, "reel");
+          return NextResponse.json({ ok: true, status: "posted", ...info, tagged: tag.tagged, tagNote: tag.tagged ? undefined : tag.reason });
         }
         if (s.code === "ERROR" || s.code === "EXPIRED")
           throw new Error(`Instagram couldn't process the Reel${s.detail ? `: ${s.detail}` : ""}.`);

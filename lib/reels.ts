@@ -1,4 +1,5 @@
 import "server-only";
+import { tagProduct } from "@/lib/igShopping";
 import { STYLES, LEGACY_STYLE, normStyle, type Style } from "@/lib/reelStyles";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildInstagramCaption } from "@/lib/instagramCaption";
@@ -675,6 +676,9 @@ async function finishPending(pending: Pending, token: string, waitMs: number) {
       const pub = await publishContainer(pending.containerId, token);
       // `video` (update 117): the posted Reel is also shown on the item's page.
       await write(`${REEL_PREFIX}${pending.productId}`, { mediaId: pub.mediaId, permalink: pub.permalink, at: new Date().toISOString(), trial: pending.trial, video: pending.video });
+      // Update 194: product tag on the Reel (from the Meta shop catalogue).
+      const tag = await tagProduct(pub.mediaId, pending.productId, "reel");
+      if (!tag.tagged) await log({ kind: "info", text: `Product tag skipped: ${tag.reason}` });
       await remove(PENDING_KEY);
       if (pending.fromClip) {
         const rec = await getClip(pending.productId);

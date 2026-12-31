@@ -39,6 +39,7 @@ export default function InstagramPublishModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<PostedInfo | null>(null);
+  const [tagLine, setTagLine] = useState(""); // update 194
 
   const hashtags = (caption.match(/#[^\s#]+/g) || []).length;
   const tooLong = caption.length > 2200;
@@ -57,6 +58,7 @@ export default function InstagramPublishModal({
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || "Publishing failed.");
       const info = { mediaId: data.mediaId, permalink: data.permalink, at: data.at };
+      setTagLine(data.tagged ? "Product tagged ✓ — tap the post on Instagram to shop it." : data.tagNote ? `Not tagged: ${data.tagNote}` : "");
       setDone(info);
       onPublished(info);
     } catch (e) {
@@ -91,6 +93,7 @@ export default function InstagramPublishModal({
         {done ? (
           <div className="mt-6 space-y-4 text-sm">
             <p className="rounded-md bg-green-50 px-3 py-2 text-green-800">Posted to Instagram ✓</p>
+            {tagLine && <p className="text-xs text-muted">{tagLine}</p>}
             {done.permalink && (
               <a href={done.permalink} target="_blank" rel="noreferrer" className="block underline">
                 Open the post

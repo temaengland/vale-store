@@ -77,6 +77,7 @@ export default function VoiceReelModal({
   const [preview, setPreview] = useState("");
   const [builtScript, setBuiltScript] = useState("");
   const [done, setDone] = useState<VoiceReelPosted | null>(null);
+  const [tagLine, setTagLine] = useState(""); // update 194
   const fileRef = useRef<HTMLInputElement>(null);
   const finalRef = useRef<HTMLInputElement>(null);
   const voiceRef = useRef<HTMLInputElement>(null);
@@ -173,6 +174,7 @@ export default function VoiceReelModal({
         const d = await act("check", { productId: item.id });
         if (d.status === "posted") {
           const info = { mediaId: d.mediaId, permalink: d.permalink, at: d.at };
+          setTagLine(d.tagged ? "Product tagged ✓ — tap the post on Instagram to shop it." : d.tagNote ? `Not tagged: ${d.tagNote}` : "");
           setDone(info);
           onPosted(info);
           setStep("done");
@@ -352,6 +354,7 @@ export default function VoiceReelModal({
         {step === "done" && done && (
           <div className="mt-6 space-y-4 text-sm">
             <p className="rounded-md bg-green-50 px-3 py-2 text-green-800">Reel posted ✓ — the video files have been deleted from the site.</p>
+            {tagLine && <p className="text-xs text-muted">{tagLine}</p>}
             {done.permalink && (
               <a href={done.permalink} target="_blank" rel="noreferrer" className="block underline">
                 Open the Reel
