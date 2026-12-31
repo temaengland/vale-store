@@ -275,8 +275,9 @@ export async function styleFor(p: StyleItem): Promise<Style> {
   return styleByCategory(p);
 }
 
-/** Picks a music track for an item: a chosen track, a chosen style, or automatically. */
-async function pickTrack(p: StyleItem, choice: MusicChoice) {
+/** Picks a music track for an item: a chosen track, a chosen style, or automatically.
+ * Update 193: also used by Voice Reels (exported). */
+export async function pickTrack(p: StyleItem, choice: MusicChoice) {
   const all = await listMusic();
   if (choice && choice.startsWith("track:")) {
     const t = all.find((x) => x.name === choice.slice(6));

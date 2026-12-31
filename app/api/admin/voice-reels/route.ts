@@ -3,6 +3,7 @@ import { isAdminAuthed } from "@/lib/adminAuth";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { containerStatus, createReelContainer, getToken, isConfigured as igConfigured, publishContainer } from "@/lib/instagram";
 import { ai, writeReelText } from "@/lib/voiceReelAi";
+import { pickTrack } from "@/lib/reels";
 import { speak, voiceConfigured } from "@/lib/voiceReelVoice";
 import { cleanup, frames, normalizeSource, probe, reencode, render, workDir } from "@/lib/voiceReelVideo";
 import {
@@ -147,7 +148,28 @@ export async function POST(req: NextRequest) {
         ]);
         const voice = useOwn ? await download(d.voice as string, dir, "voice" + path.extname(d.voice as string)) : path.join(dir, "voice.mp3");
         if (voiceData) await fs.writeFile(voice, voiceData);
-        const r = await render({ video, voice, script, dir });
+        // Update 193: light background music, chosen automatically by the piece's period/style
+        // from the music library (the same tracks the old Reels used). No track → voice only.
+        let music: string | null = null;
+        let musicName = "";
+        try {
+          const p = await piece(productId);
+          const track = await pickTrack(
+            { id: p.id, name: p.name, description: p.description, era: p.era, category: p.category, subcategory: p.subcategory },
+            "auto"
+          );
+          if (track) {
+            const res = await fetch(track.url, { cache: "no-store" });
+            if (res.ok) {
+              music = path.join(dir, "music" + (path.extname(track.name) || ".mp3"));
+              await fs.writeFile(music, Buffer.from(await res.arrayBuffer()));
+              musicName = track.name;
+            }
+          }
+        } catch {
+          music = null;
+        }
+        const r = await render({ video, voice, script, dir, music });
         const stamp = Date.now();
         const out = `${d.folder}/reel-${stamp}.mp4`;
         const cover = `${d.folder}/cover-${stamp}.jpg`;
@@ -166,7 +188,7 @@ export async function POST(req: NextRequest) {
           caption: typeof body.caption === "string" ? body.caption : d.caption,
           containerId: undefined,
         });
-        return NextResponse.json({ ok: true, previewUrl: publicUrl(out), coverUrl: publicUrl(cover), duration: r.duration });
+        return NextResponse.json({ ok: true, previewUrl: publicUrl(out), coverUrl: publicUrl(cover), duration: r.duration, music: musicName });
       }
 
       case "publish": {

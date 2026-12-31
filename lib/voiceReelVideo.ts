@@ -16,6 +16,8 @@ import sharp from "sharp";
 
 const FPS = 30;
 const VOICE_START = 0.5; // a breath before the voice starts
+// Update 193: background music level (0–1) before it dips under the voice.
+const MUSIC_VOLUME = "0.22";
 
 const FONT_DIR = path.join(process.cwd(), "assets", "reel");
 const SERIF = path.join(FONT_DIR, "PlayfairDisplay_500Medium.ttf");
@@ -288,8 +290,8 @@ async function brandPlate(file: string) {
  * own sound is removed. If the voice is longer than the video it's sped up a
  * little (max 1.1×) and then the last frame is held.
  */
-export async function render(opts: { video: string; voice: string; script: string; dir: string }) {
-  const { video, voice, script, dir } = opts;
+export async function render(opts: { video: string; voice: string; script: string; dir: string; music?: string | null }) {
+  const { video, voice, script, dir, music } = opts;
   const v = await probe(video);
   const a = await probe(voice);
   if (!v.hasVideo || !v.duration) throw new Error("Couldn't read the video file.");
@@ -340,6 +342,8 @@ export async function render(opts: { video: string; voice: string; script: strin
   await fs.writeFile(list, lines.join("\n") + "\n");
 
   const inputs: string[] = ["-i", video, "-i", voice, "-f", "concat", "-safe", "0", "-i", list];
+  // Update 193: light background music (picked by the piece's period/style), looped if short.
+  if (music) inputs.push("-stream_loop", "-1", "-i", music);
   const chain: string[] = [];
   chain.push(
     "[0:v]scale=w=1080:h=1350:force_original_aspect_ratio=increase:flags=bilinear,crop=w=1080:h=1350,setsar=1,format=yuv420p" +
@@ -351,8 +355,23 @@ export async function render(opts: { video: string; voice: string; script: strin
   chain.push(
     "[1:a]aresample=48000," + (tempo > 1.001 ? "atempo=" + tempo.toFixed(3) + "," : "") +
       "adelay=" + Math.round(VOICE_START * 1000) + ":all=1,apad,atrim=0:" + total.toFixed(3) +
-      ",afade=t=out:st=" + (total - 0.6).toFixed(2) + ":d=0.6,aformat=sample_fmts=fltp:channel_layouts=stereo[aout]"
+      ",afade=t=out:st=" + (total - 0.6).toFixed(2) + ":d=0.6,aformat=sample_fmts=fltp:channel_layouts=stereo" +
+      (music ? "[voice]" : "[aout]")
   );
+  if (music) {
+    // Update 193: the music sits quietly under the voice and dips further while you speak
+    // (sidechain compression), comes up a little in the pauses and over the end plate,
+    // fades in at the start and out at the end.
+    const fadeOut = Math.max(0, total - 2.5);
+    chain.push("[voice]asplit=2[vo][vkey]");
+    chain.push(
+      "[3:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=" + MUSIC_VOLUME +
+        ",atrim=0:" + total.toFixed(3) + ",asetpts=PTS-STARTPTS" +
+        ",afade=t=in:st=0:d=1.5,afade=t=out:st=" + fadeOut.toFixed(2) + ":d=2.5[mus]"
+    );
+    chain.push("[mus][vkey]sidechaincompress=threshold=0.02:ratio=8:attack=30:release=500:makeup=1[duck]");
+    chain.push("[vo][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]");
+  }
 
   const out = path.join(dir, "reel.mp4");
   const cover = path.join(dir, "cover.jpg");
