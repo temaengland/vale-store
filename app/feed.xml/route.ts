@@ -33,6 +33,17 @@ const CATEGORY_NAME: Record<Product["category"], string> = {
   art: "Art & Decor",
 };
 
+// Update 195: typical packed weight (grams) when an item has no weight entered.
+const DEFAULT_WEIGHT_G: Record<Product["category"], number> = {
+  jewelry: 250,
+  watches: 400,
+  silver: 1000,
+  ceramics: 2000,
+  decor: 2000,
+  art: 3000,
+  furniture: 25000,
+};
+
 // Same limits as checkout (Royal Mail Medium Parcel): 61×46×46 cm, 20 kg.
 const LARGE_ITEM_UK_DELIVERY_PENCE = 7000; // £70 flat courier estimate for Google/Meta
 function isLargeItem(p: Product) {
@@ -113,7 +124,9 @@ function itemXml(p: Product, isMeta: boolean): string | null {
   }
   // Dispatch within 1–2 working days (update 157).
   lines.push(`<g:min_handling_time>1</g:min_handling_time>`, `<g:max_handling_time>2</g:max_handling_time>`);
-  if (p.weight_grams) lines.push(`<g:shipping_weight>${p.weight_grams} g</g:shipping_weight>`);
+  // Update 195: Merchant Center rejected items without a weight ("Missing shipping weight"),
+  // so items with no weight entered get a typical packed weight for their section.
+  lines.push(`<g:shipping_weight>${p.weight_grams || DEFAULT_WEIGHT_G[p.category] || 1000} g</g:shipping_weight>`);
 
   // UK delivery price shown on Google/Meta — update 130: same rules as the
   // site and checkout (lib/shipping.ts). Large items without a courier price

@@ -21,7 +21,7 @@ import type { Metadata } from "next";
 // (otherwise a picture search leads to this page instead of the item). Update 114.
 // Update 187: search-friendly title for the home page ("antique shop Evesham").
 export const metadata: Metadata = {
-  title: { absolute: "Antique Shop in Evesham, Worcestershire — Antiques & Vintage | CharmChase" },
+  title: { absolute: "Antique Shop Evesham — Antiques & Vintage | CharmChase" },
   description:
     "CharmChase, the antique & vintage shop at 51 High Street, Evesham. Antique furniture, jewellery, silver, clocks, ceramics and art, with UK delivery. We also buy antiques across Worcestershire, Gloucestershire, Warwickshire and Oxfordshire.",
   alternates: { canonical: "/" },

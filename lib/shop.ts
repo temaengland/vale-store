@@ -78,7 +78,7 @@ export function cleanTitle(name: string): string {
  * one item can't get the whole account suspended.
  */
 export const FEED_RESTRICTED =
-  /\b(ivory|tortoise ?shell|rhino|whalebone|whale bone|taxiderm\w*|stuffed|powder flask|gun ?powder|flintlock|musket|gun(?! ?metal)|guns|pistol|rifle|revolver|bayonet|sword|swords|sabre|dagger|daggers|machete|ammunition|bullets?|shell casing|trench art|tobacco|cigars?|cigarettes?)\b/i;
+  /\b(ivory|tortoise ?shell|rhino|whalebone|whale bone|taxiderm\w*|stuffed|powder flask|gun ?powder|flintlock|musket|gun(?! ?metal)|guns|pistol|rifle|revolver|bayonet|sword|swords|sabre|dagger|daggers|machete|ammunition|bullets?|shell casing|trench art|tobacco|cigars?|cigarettes?|snuff|(?:smoking|tobacco|briar|meerschaum|churchwarden|peterson)\s+pipes?|pipes?\s+(?:rack|stand|tamper|smoking))\b/i;
 
 // Update 153: harmless phrases that only look like weapons/tortoiseshell —
 // e.g. the Meissen "crossed swords" mark, faux tortoiseshell.

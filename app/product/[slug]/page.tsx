@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
 import { getProduct, getAllProducts } from "@/lib/data";
-import { formatPrice, Product } from "@/lib/products";
+import { Product } from "@/lib/products";
 import ProductGallery from "@/components/ProductGallery";
 import ProductInfoPanel from "@/components/ProductInfoPanel";
 import Breadcrumbs, { breadcrumbJsonLd } from "@/components/Breadcrumbs";
@@ -30,7 +30,9 @@ export async function generateMetadata({
   const image = product.images?.[0] ?? product.image;
   const shortDescription = buildMetaDescription(product);
   return {
-    title: `${product.name} — ${formatPrice(product.price)}`,
+    // Update 195: keyword-first title without the price (Google cut the old one off;
+    // the price still shows in search through the Product data on the page).
+    title: product.name,
     description: shortDescription,
     alternates: { canonical: `/product/${product.slug}` },
     openGraph: {
