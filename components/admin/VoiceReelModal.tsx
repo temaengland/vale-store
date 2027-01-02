@@ -12,12 +12,20 @@ export type VoiceReelPosted = { mediaId: string; permalink?: string; at: string 
 
 const MAX_MB = 300; // update 192: big phone videos are trimmed to 30 s and compressed on the server
 
+// Update 196: a dropped connection (iPhone Safari says "Load failed", Chrome "Failed to fetch").
+class ConnectionLost extends Error {}
+
 async function act(action: string, extra: Record<string, unknown>) {
-  const r = await fetch("/api/admin/voice-reels", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...extra }),
-  });
+  let r: Response;
+  try {
+    r = await fetch("/api/admin/voice-reels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...extra }),
+    });
+  } catch {
+    throw new ConnectionLost("The connection dropped. Check the internet and try again.");
+  }
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.error)
     throw new Error(
@@ -52,6 +60,56 @@ function putWithProgress(url: string, file: File, onProgress: (p: number) => voi
   });
 }
 
+type Status = {
+  exists: boolean;
+  final: boolean;
+  duration: number | null;
+  words: number | null;
+  script: string | null;
+  caption: string | null;
+  out: string | null;
+  previewUrl: string | null;
+};
+
+// Update 196: the long steps (writing the text ~1 min, making the Reel ~1–3 min) keep running
+// on the server even if the phone loses the connection (screen locked, app switched, weak
+// signal). Then we don't fail — we check every 5 s for the saved result, up to 5 minutes.
+async function actLong(
+  action: string,
+  extra: Record<string, unknown>,
+  ready: (s: Status) => boolean,
+  onWaiting: () => void
+): Promise<Status | Record<string, unknown>> {
+  try {
+    return await act(action, extra);
+  } catch (e) {
+    if (!(e instanceof ConnectionLost)) throw e;
+    onWaiting();
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      try {
+        const s = (await act("status", { productId: extra.productId })) as Status;
+        if (!s.exists) break;
+        if (ready(s)) return s;
+      } catch (err) {
+        if (!(err instanceof ConnectionLost)) throw err;
+      }
+    }
+    throw new Error("The connection dropped and the result didn't arrive. Try again with the screen kept on.");
+  }
+}
+
+// Update 196: keep the phone screen on while a long step runs (iPhone Safari 16.4+, Chrome).
+type WakeLock = { release: () => Promise<void> };
+async function keepAwake(): Promise<WakeLock | null> {
+  try {
+    const wl = (navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<WakeLock> } }).wakeLock;
+    return wl ? await wl.request("screen") : null;
+  } catch {
+    return null;
+  }
+}
+
 type Step = "choose" | "uploading" | "writing" | "text" | "building" | "preview" | "posting" | "done";
 
 export default function VoiceReelModal({
@@ -82,10 +140,29 @@ export default function VoiceReelModal({
   const finalRef = useRef<HTMLInputElement>(null);
   const voiceRef = useRef<HTMLInputElement>(null);
   const [ownVoice, setOwnVoice] = useState("");
+  const [waiting, setWaiting] = useState(false); // update 196: connection dropped, checking for the result
+  const wake = useRef<WakeLock | null>(null);
   const cancelled = useRef(false);
   useEffect(() => () => void (cancelled.current = true), []);
 
   const busy = ["uploading", "writing", "building", "posting"].includes(step);
+  useEffect(() => {
+    let alive = true;
+    if (busy && !wake.current)
+      keepAwake().then((w) => {
+        if (alive) wake.current = w;
+        else w?.release().catch(() => {});
+      });
+    if (!busy) {
+      wake.current?.release().catch(() => {});
+      wake.current = null;
+      setWaiting(false);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [busy]);
+  useEffect(() => () => void wake.current?.release().catch(() => {}), []);
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
 
   async function choose(file: File) {
@@ -100,11 +177,13 @@ export default function VoiceReelModal({
       const { url } = await act("upload", { productId: item.id, filename: file.name });
       await putWithProgress(url, file, setProgress);
       setStep("writing");
-      const d = await act("script", { productId: item.id });
-      setScript(d.script);
-      setCaption(d.caption);
-      setDuration(d.duration);
-      setTarget(d.words);
+      const d = (await actLong("script", { productId: item.id }, (s) => Boolean(s.script && s.duration), () =>
+        setWaiting(true)
+      )) as Status;
+      setScript(d.script || "");
+      setCaption(d.caption || "");
+      setDuration(d.duration || 0);
+      setTarget(d.words || 0);
       setStep("text");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -125,7 +204,9 @@ export default function VoiceReelModal({
       const { url } = await act("upload", { productId: item.id, filename: file.name });
       await putWithProgress(url, file, setProgress);
       setStep("building");
-      const d = await act("ready", { productId: item.id });
+      const d = (await actLong("ready", { productId: item.id }, (s) => Boolean(s.final && s.previewUrl), () =>
+        setWaiting(true)
+      )) as Status;
       setPreview(`${d.previewUrl}?v=${Date.now()}`);
       setScript("");
       setBuiltScript("");
@@ -152,7 +233,14 @@ export default function VoiceReelModal({
     setError("");
     setStep("building");
     try {
-      const d = await act("build", { productId: item.id, script, caption, ownVoice: Boolean(ownVoice) });
+      // Update 196: remember the current Reel so a dropped connection can wait for the NEW one.
+      const before = ((await act("status", { productId: item.id }).catch(() => ({}))) as Partial<Status>).out ?? null;
+      const d = (await actLong(
+        "build",
+        { productId: item.id, script, caption, ownVoice: Boolean(ownVoice) },
+        (s) => Boolean(s.out && s.out !== before && !s.final),
+        () => setWaiting(true)
+      )) as Status;
       setPreview(`${d.previewUrl}?v=${Date.now()}`);
       setBuiltScript(script);
       setStep("preview");
@@ -263,6 +351,13 @@ export default function VoiceReelModal({
 
         {step === "uploading" && <p className="mt-5 text-sm">Uploading the video… {progress}%</p>}
         {step === "writing" && <p className="mt-5 text-sm">Claude is watching the video and writing the voice-over…</p>}
+        {(step === "writing" || step === "building") && (
+          <p className={`mt-2 text-xs ${waiting ? "text-amber-700" : "text-muted"}`}>
+            {waiting
+              ? "The connection dropped, but the server keeps working — waiting for the result…"
+              : "Keep this screen open until it's ready."}
+          </p>
+        )}
 
         {(step === "text" || step === "building" || step === "preview" || step === "posting") && (
           <div className="mt-4 space-y-3 text-sm">

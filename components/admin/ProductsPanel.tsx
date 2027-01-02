@@ -8,6 +8,7 @@ import InstagramPublishModal, { PostedInfo } from "@/components/admin/InstagramP
 import VoiceReelModal, { VoiceReelPosted } from "@/components/admin/VoiceReelModal";
 import ClipModal, { ClipInfo, TrackInfo } from "@/components/admin/ClipModal";
 import EtsyModal from "@/components/admin/EtsyModal";
+import TextEditSheet, { useIsPhone } from "@/components/admin/TextEditSheet";
 
 type AdminProduct = {
   id: string;
@@ -65,6 +66,17 @@ export default function ProductsPanel({
 } = {}) {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [form, setForm] = useState(emptyForm);
+  // Update 196: full-screen editor for Name / Description on phones.
+  const isPhone = useIsPhone();
+  const [sheet, setSheet] = useState<null | "name" | "description">(null);
+  const nameRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    // the Name box grows with the text instead of hiding the end of a long title
+    const el = nameRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [form.name]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -391,6 +403,32 @@ export default function ProductsPanel({
 
   return (
     <div>
+      {sheet && (
+        <TextEditSheet
+          title={sheet === "name" ? "Name" : "Description"}
+          value={sheet === "name" ? form.name : form.description}
+          singleLine={sheet === "name"}
+          limit={sheet === "name" ? 80 : undefined}
+          onCancel={() => setSheet(null)}
+          onDone={(v) => {
+            if (sheet === "name") {
+              setForm((f) => ({
+                ...f,
+                name: v,
+                slug: editingId
+                  ? f.slug
+                  : v
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/(^-|-$)/g, ""),
+              }));
+            } else {
+              setForm((f) => ({ ...f, description: v }));
+            }
+            setSheet(null);
+          }}
+        />
+      )}
       {igItem && (
         <InstagramPublishModal
           item={igItem}
@@ -528,11 +566,18 @@ export default function ProductsPanel({
 
         <div>
           <label className="text-xs text-muted">Name</label>
-          <input
+          <textarea
+            ref={nameRef}
             required
+            rows={1}
             value={form.name}
+            readOnly={isPhone}
+            onClick={() => isPhone && setSheet("name")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
             onChange={(e) => {
-              const name = e.target.value;
+              const name = e.target.value.replace(/\n/g, " ");
               setForm((f) => ({
                 ...f,
                 name,
@@ -544,7 +589,7 @@ export default function ProductsPanel({
                       .replace(/(^-|-$)/g, ""),
               }));
             }}
-            className="mt-1 w-full rounded-md border border-border-strong px-3 py-2 text-sm"
+            className="mt-1 w-full resize-none overflow-hidden rounded-md border border-border-strong px-3 py-2 text-sm leading-snug"
           />
         </div>
 
@@ -887,6 +932,8 @@ export default function ProductsPanel({
             required
             rows={3}
             value={form.description}
+            readOnly={isPhone}
+            onClick={() => isPhone && setSheet("description")}
             onChange={(e) =>
               setForm((f) => ({ ...f, description: e.target.value }))
             }

@@ -28,6 +28,7 @@ export type ReelDraft = {
   duration?: number;
   script?: string;
   caption?: string;
+  words?: number; // update 196: target length of the voice-over (for the 'status' check)
   out?: string; // finished Reel
   cover?: string;
   containerId?: string;

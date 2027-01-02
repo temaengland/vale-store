@@ -106,6 +106,26 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, previewUrl: publicUrl(out), duration: info.duration });
       }
 
+      // Update 196: what the server has already finished for this draft. On a phone the long
+      // steps (writing the text, making the Reel) can lose the connection even though the server
+      // completes them — the window then picks up the saved result from here instead of failing.
+      case "status": {
+        const d = await getDraft(productId);
+        if (!d) return NextResponse.json({ ok: true, exists: false });
+        return NextResponse.json({
+          ok: true,
+          exists: true,
+          final: Boolean(d.final),
+          duration: d.duration ?? null,
+          words: d.words ?? null,
+          script: d.script ?? null,
+          caption: d.caption ?? null,
+          out: d.out ?? null,
+          previewUrl: d.out ? publicUrl(d.out) : null,
+          coverUrl: d.cover ? publicUrl(d.cover) : null,
+        });
+      }
+
       case "script": {
         const d = await getDraft(productId);
         if (!d) throw new Error("Upload the video first.");
@@ -131,7 +151,7 @@ export async function POST(req: NextRequest) {
         }
         const shots = await frames(file, info.duration, dir, 6);
         const text = await writeReelText(await piece(productId), shots, info.duration);
-        await saveDraft(productId, { ...draft, duration: info.duration, script: text.script, caption: text.caption });
+        await saveDraft(productId, { ...draft, duration: info.duration, script: text.script, caption: text.caption, words: text.words });
         return NextResponse.json({ ok: true, duration: info.duration, words: text.words, script: text.script, caption: text.caption });
       }
 
